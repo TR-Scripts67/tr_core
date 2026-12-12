@@ -1863,4 +1863,278 @@ do
     check('config by resource name', TR.system('phone') == 'yseries')
 end
 
+do
+    local player = { source = 1, getIdentifier = function() return 'char1:abc' end, getJob = function() return { name = 'police', grade = 1 } end }
+    local usable = {}
+    T.exports.es_extended = { getSharedObject = function() return {
+        GetPlayerFromId = function(src) return src == 1 and player or nil end,
+        GetExtendedPlayers = function() return { player } end,
+        RegisterUsableItem = function(item, cb) usable[item] = cb end,
+    } end }
+
+    local slots = {
+        [1] = { name = 'water', amount = 3, slot = 1, info = { quality = 100 } },
+        [2] = { name = 'weed', amount = 2, slot = 2, info = { quality = 90 } },
+        [5] = { name = 'weed', amount = 4, slot = 5, info = { quality = 90 } },
+        [6] = { name = 'weed', amount = 1, slot = 6, info = { quality = 10 } },
+    }
+    local full, refuse, refuseSlot, listed, stash, opened = false, false, nil, 0, nil, nil
+    local hooks, unhooked = {}, nil
+    T.exports['qs-inventory'] = {
+        GetItemList = function()
+            listed = listed + 1
+            return {
+                water = { name = 'water', label = 'Water', weight = 500, unique = false, description = 'Wet' },
+                weed = { name = 'weed', label = 'Weed', weight = 10, unique = true },
+                weapon_pistol = { name = 'weapon_pistol', label = 'Pistol', weight = 1000, type = 'weapon', ammotype = 'AMMO_PISTOL', unique = true },
+                weapon_bat = { name = 'weapon_bat', label = 'Bat', weight = 1000, type = 'weapon', unique = true },
+            }
+        end,
+        GetInventory = function(_, src) return src == 1 and slots or nil end,
+        GetItemTotalAmount = function(_, _, name)
+            local count = 0
+            for _, data in pairs(slots) do if data.name == name then count = count + data.amount end end
+            return count
+        end,
+        GetItemBySlot = function(_, _, slot) return slots[slot] end,
+        CanCarryItem = function() return not full end,
+        AddItem = function(_, _, name, amount, slot, info)
+            if refuse then return end
+            slot = slot or 9
+            if slots[slot] then
+                slots[slot].amount = slots[slot].amount + amount
+            else
+                slots[slot] = { name = name, amount = amount, slot = slot, info = info or { quality = 100 } }
+            end
+            return true
+        end,
+        RemoveItem = function(_, _, name, amount, slot)
+            local data = slots[slot]
+            if not data or data.name ~= name or data.amount < amount or slot == refuseSlot then return end
+            data.amount = data.amount - amount
+            if data.amount == 0 then slots[slot] = nil end
+            return true
+        end,
+        SetItemMetadata = function(_, _, slot, info) slots[slot].info = info end,
+        RegisterStash = function(_, ...) stash = { ... } end,
+        registerHook = function(_, name, fn) hooks[name] = fn end,
+        unregisterHook = function(_, name) unhooked = name end,
+    }
+    T.exports['qb-inventory'] = { OpenInventoryById = function(_, src, target) opened = { src, target } end }
+
+    T.boot('server', { es_extended = 'started', ['qs-inventory'] = 'started', ['qb-inventory'] = 'started' })
+    local inv = TR.inventory
+    check('qs detected, also when it answers for qb-inventory', TR.system('inventory') == 'qs_inventory')
+
+    check('qsinv count', inv.getCount(1, 'WEED') == 7 and inv.getCount(1, 'weed', { quality = 90 }) == 6 and inv.getCount(1, 'nothing') == 0)
+    check('qsinv getItem', inv.getItem('Water').label == 'Water' and inv.getItem('water').stack and not inv.getItem('weed').stack
+        and inv.getItem('nothing') == nil and inv.getItems().weed.weight == 10)
+    check('qsinv item list read once', listed == 1)
+    TriggerEvent('qs-inventory:itemListUpdated')
+    inv.getItem('water')
+    check('qsinv item list read again after a change', listed == 2)
+
+    check('qsinv addItem', inv.addItem(1, 'Water', 2) and slots[9].name == 'water' and slots[9].amount == 2)
+    local ok, why = inv.addItem(1, 'nothing', 1)
+    check('qsinv addItem unknown', ok == false and why == 'invalid_item')
+    full = true
+    ok, why = inv.addItem(1, 'water', 1)
+    check('qsinv addItem full', ok == false and why == 'inventory_full')
+    full, refuse = false, true
+    ok, why = inv.addItem(1, 'water', 1)
+    check('qsinv addItem refused with nothing', ok == false and why == 'failed')
+    refuse = false
+
+    check('qsinv remove across slots', inv.removeItem(1, 'water', 4) and slots[1] == nil and slots[9].amount == 1)
+    check('qsinv remove with metadata', inv.removeItem(1, 'weed', 5, { quality = 90 }) and slots[2] == nil and slots[5].amount == 1 and slots[6].amount == 1)
+    check('qsinv remove more than held', not inv.removeItem(1, 'weed', 3) and slots[5].amount == 1)
+    refuseSlot = 6
+    check('qsinv remove refused: put back', not inv.removeItem(1, 'weed', 2) and slots[5].amount == 1 and slots[5].info.quality == 90 and slots[6].amount == 1)
+    refuseSlot = nil
+    check('qsinv remove from one slot', inv.removeItem(1, 'weed', 1, nil, 6) and slots[6] == nil and slots[5].amount == 1)
+
+    local filled = inv.getSlots(1)
+    check('qsinv getSlots', #filled == 2 and filled[1].slot == 5 and filled[1].metadata.quality == 90 and #inv.getSlots(1, 'Water') == 1
+        and #inv.getSlots(2) == 0)
+
+    local given = { owner = 'Jane' }
+    check('qsinv setMetadata keeps the condition', inv.setMetadata(1, 5, given) and slots[5].info.owner == 'Jane'
+        and slots[5].info.quality == 90 and given.quality == nil)
+    inv.setMetadata(1, 5, { quality = 20 })
+    check('qsinv setMetadata: the caller\'s own condition', slots[5].info.quality == 20 and slots[5].info.owner == nil)
+    check('qsinv setMetadata empty slot', not inv.setMetadata(1, 30, {}))
+
+    inv.registerStash('locker', { label = 'Locker', slots = 20, weight = 50000, owner = true, groups = { police = 1 } })
+    inv.openStash(1, 'locker')
+    check('qsinv openStash', stash[1] == 1 and stash[2] == 'locker:char1:abc' and stash[3] == 20 and stash[4] == 50000 and stash[5] == 'Locker')
+    stash = nil
+    inv.registerStash('ems', { label = 'EMS', slots = 5, weight = 1000, groups = { ambulance = 0 } })
+    inv.openStash(1, 'ems')
+    check('qsinv openStash: another job', stash == nil)
+    inv.registerStash('far', { label = 'Far', slots = 5, weight = 1000, coords = vector3(100, 0, 0) })
+    T.fromClient(1, 'tr_example:tr_openStash', 'far')
+    check('qsinv openStash: asked from too far', stash == nil)
+
+    local viewing, realAwait = true, TR.callback.await
+    TR.callback.await = function(name) return name == 'tr_core:inventory:isOpen' and viewing end
+    local realWait = Wait
+    T.coords = { [1] = vector3(0, 0, 0), [2] = vector3(1, 0, 0) }
+    Wait = function(ms)
+        T.timer = T.timer + ms
+        T.coords[2] = vector3(9, 0, 0)
+    end
+    local sent = #T.clientEvents
+    check('qsinv openPlayer', inv.openPlayer(1, 2) and opened[1] == 1 and opened[2] == 2)
+    check('qsinv openPlayer: closes once apart', T.clientEvents[sent + 1].name == 'tr_core:inventory:close' and T.clientEvents[sent + 1].target == 1)
+    Wait, TR.callback.await, T.coords = realWait, realAwait, nil
+
+    local used
+    inv.onUse('laptop', function(src, slot) used = { src, slot } end)
+    usable.laptop(1, { name = 'laptop', slot = 4, amount = 1, info = { serial = 'TR-4' } })
+    check('qsinv onUse on ESX: the item comes second', used and used[1] == 1 and used[2].slot == 4 and used[2].count == 1
+        and used[2].metadata.serial == 'TR-4')
+
+    local seen = {}
+    inv.watchUse({ joint = true }, function(src, item, amount) seen[#seen + 1] = { src, item, amount } end)
+    local function press(item) TriggerEvent('inventory:usedItem', item, 1, { name = item }) end
+    local function removed(item) TriggerEvent('qb-inventory:server:itemRemoved', 1, item, 1, 0) end
+    local function later(ms) T.timer = T.timer + ms end
+
+    removed('joint')
+    check('qs watchUse: removed without a use', #seen == 0)
+    later(5000)
+    press('joint')
+    check('qs watchUse: a press alone is no use', #seen == 0)
+    later(5000)
+    removed('joint')
+    check('qs watchUse: pressed and removed', #seen == 1 and seen[1][1] == 1 and seen[1][2] == 'joint' and seen[1][3] == 1)
+    later(5000)
+    removed('joint')
+    check('qs watchUse: one removal for one use', #seen == 1)
+    press('joint')
+    check('qs watchUse: removed just before it says used', #seen == 2)
+    later(5000)
+    press('joint')
+    later(21000)
+    removed('joint')
+    check('qs watchUse: too long after the press', #seen == 2)
+    later(5000)
+    press('joint')
+    hooks.swapItems({ source = 1, fromType = 'player', toType = 'player' })
+    later(1000)
+    removed('joint')
+    check('qs watchUse: moved about in the pockets first', #seen == 3)
+    later(5000)
+    press('joint')
+    hooks.swapItems({ source = 1, fromType = 'player', toType = 'drop' })
+    removed('joint')
+    check('qs watchUse: dropped instead', #seen == 3)
+    later(5000)
+    press('water')
+    removed('water')
+    check('qs watchUse: other items', #seen == 3)
+
+    local guns = {}
+    inv.watchWeapons(function(src, item, serial) guns[#guns + 1] = { src, item, serial } end)
+    slots[3] = { name = 'weapon_pistol', amount = 1, slot = 3, info = { serie = 'ABC' } }
+    slots[4] = { name = 'weapon_bat', amount = 1, slot = 4, info = { serie = 'BAT' } }
+    TriggerEvent('qb-inventory:server:itemAdded', 1, 'weapon_pistol', 1, 1)
+    TriggerEvent('qb-inventory:server:itemAdded', 1, 'weapon_bat', 1, 1)
+    TriggerEvent('qb-inventory:server:itemAdded', 1, 'water', 1, 1)
+    check('qs watchWeapons: guns only', #guns == 1 and guns[1][1] == 1 and guns[1][2] == 'weapon_pistol' and guns[1][3] == 'ABC')
+
+    local moves = {}
+    inv.watchMoves({ evidence_bag = true }, function(item, metadata, kind, to) moves[#moves + 1] = { item, metadata, kind, to } end)
+    slots[10] = { name = 'evidence_bag', amount = 1, slot = 10, info = { id = 7 } }
+    slots[11] = { name = 'evidence_bag', amount = 1, slot = 11, info = { id = 8 } }
+    TriggerEvent('qb-inventory:server:itemAdded', 1, 'evidence_bag', 1, 1)
+    check('qs watchMoves: reaches a player', #moves == 2 and moves[1][3] == 'player' and moves[1][4] == 1)
+
+    moves = {}
+    hooks.swapItems({ source = 1, fromType = 'player', toType = 'stash', toInventory = 'Stash_x' })
+    check('qs watchMoves: a move that did not go through', #moves == 0)
+    Wait = function() slots[11] = nil end
+    hooks.swapItems({ source = 1, fromType = 'player', toType = 'stash', toInventory = 'Stash_x' })
+    Wait = realWait
+    check('qs watchMoves: put in a stash', #moves == 1 and moves[1][1] == 'evidence_bag' and moves[1][2].id == 8
+        and moves[1][3] == 'stash' and moves[1][4] == 'Stash_x')
+    Wait = function() slots[10] = { name = 'evidence_bag', amount = 1, slot = 12, info = { id = 7 } } end
+    hooks.swapItems({ source = 1, fromType = 'player', toType = 'player' })
+    Wait = realWait
+    check('qs watchMoves: moved about in the pockets', #moves == 1)
+
+    hooks = {}
+    TriggerEvent('onResourceStart', 'qs-inventory')
+    check('qs hooks again after a qs-inventory restart', hooks.swapItems ~= nil)
+    TriggerEvent('onResourceStop', 'tr_other')
+    check('qs keeps its hook when another resource stops', unhooked == nil)
+    TriggerEvent('onResourceStop', 'tr_example')
+    check('qs lets go of its hook when the resource stops', unhooked == 'swapItems')
+    T.exports['qs-inventory'].GetInventory = function() error('gone') end
+    check('qs hook: an error of ours does not stop the move', pcall(hooks.swapItems, { source = 1, fromType = 'player', toType = 'drop' }))
+
+    T.boot('server', { es_extended = 'started', ['qs-inventory'] = 'stopped', ['ox_inventory'] = 'started' })
+    check('a stopped qs-inventory is not used', TR.system('inventory') == 'ox_inventory')
+end
+
+do
+    local slots = {
+        [2] = { name = 'weed', amount = 2, slot = 2, info = { quality = 90 } },
+        [8] = { name = 'weed', amount = 1, slot = 8, info = { quality = 10 } },
+    }
+    local disabled, closed
+    T.exports.es_extended = { getSharedObject = function() return {} end }
+    T.exports['qs-inventory'] = {
+        getUserInventory = function() return slots end,
+        GetItemList = function()
+            return { water = { name = 'water', label = 'Water', image = 'Water.png' }, weed = { name = 'weed', label = 'Weed', image = 'https://x.y/weed.png' } }
+        end,
+        setInventoryDisabled = function(_, value) disabled = value end,
+        closeInventory = function() closed = true end,
+    }
+    T.boot('client', { es_extended = 'started', ['qs-inventory'] = 'started' })
+    local inv = TR.inventory
+
+    check('qsinv client count', inv.getCount('Weed') == 3 and inv.hasItem('weed', 2, { quality = 90 }) and not inv.hasItem('weed', 3, { quality = 90 }))
+    check('qsinv client getItem', inv.getItem('WATER').label == 'Water' and inv.getItem('nothing') == nil)
+    check('qsinv client image: a link of its own, none', inv.getImage('weed') == 'https://x.y/weed.png' and inv.getImage('nothing') == nil)
+    check('qsinv client image: nowhere to be found', inv.getImage('water') == 'nui://qs-inventory/web/dist/images/Water.png')
+    local realLoad = LoadResourceFile
+    LoadResourceFile = function(resource, path)
+        if resource == 'qs-inventory' then return path == 'html/images/Water.png' and 'png' or nil end
+        return realLoad(resource, path)
+    end
+    check('qsinv client image: an older version\'s folder', inv.getImage('water') == 'nui://qs-inventory/html/images/Water.png')
+    LoadResourceFile = realLoad
+
+    inv.openStash('locker')
+    check('qsinv client open request', T.serverEvents[1].name == 'tr_example:tr_openStash' and T.serverEvents[1].args[1] == 'locker')
+    inv.setBusy(true)
+    check('qsinv client setBusy', disabled == true)
+    inv.setBusy(false)
+    check('qsinv client setBusy off', disabled == false)
+    inv.close()
+    check('qsinv client close', closed)
+end
+
+do
+    GetVehicleNumberPlateText = function(vehicle) return vehicle == 5000 and ' TR 123 ' or 'OTHER' end
+    local calls = {}
+    T.exports['qs-vehiclekeys'] = {
+        HasVehicleAccess = function(_, src, plate) return src == 1 and plate == 'TR 123' end,
+        GiveKeys = function(_, ...) calls[#calls + 1] = { 'give', ... } end,
+        RemoveKeys = function(_, ...) calls[#calls + 1] = { 'remove', ... } end,
+        CanUseVehicle = function(_, vehicle) return vehicle == 5000 end,
+    }
+    T.boot('server', { es_extended = 'started', ox_inventory = 'started', ['qs-vehiclekeys'] = 'started', ['qb-vehiclekeys'] = 'stopped' })
+    check('qs_vehiclekeys detected', TR.system('keys') == 'qs_vehiclekeys')
+    check('qs_vehiclekeys server has keys', TR.keys.hasKeys(1, 5000) and not TR.keys.hasKeys(1, 5001))
+    TR.keys.giveKeys(1, 5000)
+    TR.keys.removeKeys(1, 5000)
+    check('qs_vehiclekeys give and remove by vehicle', calls[1][1] == 'give' and calls[1][2] == 1 and calls[1][3] == 5000
+        and calls[2][1] == 'remove' and calls[2][2] == 1 and calls[2][3] == 5000)
+    T.boot('client', { es_extended = 'started', ox_inventory = 'started', ['qs-vehiclekeys'] = 'started' })
+    check('qs_vehiclekeys client has keys', TR.keys.hasKeys(5000) and not TR.keys.hasKeys(5001))
+end
+
 T.done('bridges')

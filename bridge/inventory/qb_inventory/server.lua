@@ -1,8 +1,8 @@
+local _, shared = ...
 local QBCore = exports['qb-core']:GetCoreObject()
 local inv = exports['qb-inventory']
 
 local bridge = {}
-local stashes = {} ---@type table<string, TRStash>
 
 local function itemDef(name)
     return QBCore.Shared.Items[name:lower()]
@@ -13,25 +13,13 @@ local function playerItems(src)
     return player and player.PlayerData.items or {}
 end
 
--- qb-inventory has no metadata filters, so match item.info against every given key.
-local function matches(info, metadata)
-    if not metadata then return true end
-    if type(info) ~= 'table' then return false end
-
-    for key, value in pairs(metadata) do
-        if info[key] ~= value then return false end
-    end
-
-    return true
-end
-
 function bridge.getCount(src, item, metadata)
     if not metadata then return inv:GetItemCount(src, item) or 0 end
 
     local count = 0
 
     for _, data in pairs(playerItems(src)) do
-        if data.name == item and matches(data.info, metadata) then count = count + data.amount end
+        if data.name == item and shared.matches(data.info, metadata) then count = count + data.amount end
     end
 
     return count
@@ -58,32 +46,16 @@ function bridge.removeItem(src, item, count, metadata, slot)
     if not metadata or slot then
         removed = inv:RemoveItem(src, item, count, slot, TR.resource) == true
     else
-        -- All or nothing: plan across the matching slots first, put back what came out if a slot refuses.
-        local plan, remaining, held = {}, count, 0
-
+        local items = {}
         for _, data in pairs(playerItems(src)) do
-            if data.name == item and matches(data.info, metadata) then
-                plan[#plan + 1] = data
-                held = held + data.amount
-            end
-        end
-        table.sort(plan, function(a, b) return a.slot < b.slot end)
-
-        local taken = {}
-        for _, data in ipairs(held >= count and plan or {}) do
-            if remaining <= 0 then break end
-            local amount = math.min(data.amount, remaining)
-            if not inv:RemoveItem(src, item, amount, data.slot, TR.resource) then break end
-            taken[#taken + 1] = { slot = data.slot, amount = amount, info = data.info }
-            remaining = remaining - amount
+            if data.name == item and shared.matches(data.info, metadata) then items[#items + 1] = data end
         end
 
-        removed = remaining == 0
-        if not removed then
-            for _, back in ipairs(taken) do
-                inv:AddItem(src, item, back.amount, back.slot, back.info, TR.resource)
-            end
-        end
+        removed = shared.takeFrom(items, count, function(from, amount)
+            return inv:RemoveItem(src, item, amount, from, TR.resource)
+        end, function(to, amount, info)
+            inv:AddItem(src, item, amount, to, info, TR.resource)
+        end)
     end
 
     if removed then
@@ -93,29 +65,19 @@ function bridge.removeItem(src, item, count, metadata, slot)
     return removed
 end
 
-local function itemOf(def)
-    return { name = def.name, label = def.label, weight = def.weight, stack = not def.unique, description = def.description }
-end
-
 function bridge.getItem(name)
     local def = itemDef(name)
-    return def and itemOf(def)
+    return def and shared.itemOf(def)
 end
 
 function bridge.getItems()
     local items = {}
-    for name, def in pairs(QBCore.Shared.Items) do items[name] = itemOf(def) end
+    for name, def in pairs(QBCore.Shared.Items) do items[name] = shared.itemOf(def) end
     return items
 end
 
 function bridge.getSlots(src, item)
-    local slots = {}
-    for _, data in pairs(playerItems(src)) do
-        if not item or data.name == item:lower() then
-            slots[#slots + 1] = { slot = data.slot, name = data.name, count = data.amount, metadata = type(data.info) == 'table' and data.info or {} }
-        end
-    end
-    return slots
+    return shared.slotsOf(playerItems(src), item and item:lower())
 end
 
 -- qb-inventory has no metadata setter by slot: change the item's info and save the item list.
@@ -129,46 +91,9 @@ function bridge.setMetadata(src, slot, metadata)
     return true
 end
 
-function bridge.registerStash(id, data)
-    stashes[id] = data
-end
-
----@return string? inventoryId
-local function resolveStash(src, id)
-    local stash = stashes[id]
-    if not stash then return end
-
-    if stash.groups and not (TR.player.hasJob(src, stash.groups) or TR.player.hasGang(src, stash.groups)) then return end
-
-    local owner = stash.owner
-    if not owner then return id end
-
-    local identifier = TR.player.getIdentifier(src)
-    if not identifier then return end
-
-    if owner == true then
-        return ('%s:%s'):format(id, identifier)
-    elseif owner == identifier then
-        return ('%s:%s'):format(id, owner)
-    end
-end
-
-function bridge.openStash(src, id)
-    local inventoryId = resolveStash(src, id)
-    if not inventoryId then return end
-
-    local stash = stashes[id]
+bridge.registerStash, bridge.openStash = shared.stashes(function(src, inventoryId, stash)
     inv:OpenInventory(src, inventoryId, { label = stash.label, maxweight = stash.weight, slots = stash.slots })
-end
-
--- qb-inventory opens stashes from the server only. Per resource, as each keeps its own stashes.
-TR.net.on(('%s:tr_openStash'):format(TR.resource), function(src, id)
-    local stash = stashes[id]
-    if not stash then return end
-    if stash.coords and not TR.guard.isNear(src, stash.coords, 5.0) then return end
-
-    bridge.openStash(src, id)
-end, { schema = { { type = 'string', max = 128 } }, rateLimit = 2 })
+end)
 
 -- It shows 1.5 s later, and keeps the target's inv_busy set while it is open.
 function bridge.openPlayer(src, target)
@@ -188,11 +113,7 @@ TR.net.on(('%s:tr_closeInventory'):format(TR.resource), function(src)
     inv:CloseInventory(src)
 end, { schema = {}, rateLimit = 2 })
 
-function bridge.usedSlot(data)
-    local slot = type(data) == 'table' and math.tointeger(tonumber(data.slot))
-    if not slot then return end
-    return { slot = slot, count = data.amount, metadata = data.info or {} }
-end
+bridge.usedSlot = shared.usedSlot
 
 local USE_WINDOW_MS = 20000
 

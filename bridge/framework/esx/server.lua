@@ -282,9 +282,9 @@ function bridge.registerEvents()
     AddEventHandler('esx:setJob', function(src, job) emit.job(src, normalizeJob(job)) end)
 end
 
----ox_inventory passes the used slot as the third argument ({ slot, count, metadata }).
+---ox_inventory passes the used slot as the third argument ({ slot, count, metadata }), qs-inventory the item as the second.
 function bridge.registerUsableItem(item, fn)
-    ESX.RegisterUsableItem(item, function(src, _, data) fn(src, data) end)
+    ESX.RegisterUsableItem(item, function(src, used, data) fn(src, type(data) == 'table' and data or used) end)
 end
 
 return bridge

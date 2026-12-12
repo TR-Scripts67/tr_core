@@ -3,7 +3,7 @@ return {
     logLevel = 'info', -- 'error', 'warn', 'info' or 'debug'
 
     framework = 'auto', -- 'esx', 'qb', 'qbx'
-    inventory = 'auto', -- 'ox_inventory', 'qb_inventory'
+    inventory = 'auto', -- 'ox_inventory', 'qb_inventory', 'qs_inventory'
     target = 'auto', -- 'ox_target', 'qb_target', 'tr_core'
     keys = 'auto', -- a keys script, or 'none'
     fuel = 'auto', -- a fuel script, or 'none'

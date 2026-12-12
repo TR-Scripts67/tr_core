@@ -62,7 +62,9 @@ local providers = {
         { resource = 'es_extended', name = 'esx' },
         { resource = 'qb-core', name = 'qb' },
     },
+    -- qs-inventory can be set to provide the other two, so it's first.
     inventory = {
+        { resource = 'qs-inventory', name = 'qs_inventory' },
         { resource = 'ox_inventory', name = 'ox_inventory' },
         { resource = 'qb-inventory', name = 'qb_inventory' },
     },
@@ -78,6 +80,7 @@ local providers = {
         { resource = 'wasabi_carlock', name = 'wasabi_carlock' },
         { resource = 'MrNewbVehicleKeys', name = 'mrnewb_vehiclekeys' },
         { resource = 'Renewed-Vehiclekeys', name = 'renewed_vehiclekeys' },
+        { resource = 'qs-vehiclekeys', name = 'qs_vehiclekeys' },
         { resource = 'qb-vehiclekeys', name = 'qb_vehiclekeys' },
     },
     -- lc_fuel provides LegacyFuel, so LegacyFuel comes last.

@@ -14,6 +14,15 @@ RegisterNetEvent('tr_core:fuel:set', function(netId, amount)
     TR.fuel.set(NetworkGetEntityFromNetworkId(netId), amount)
 end)
 
+-- What a player has open in qs-inventory only their game knows.
+TR.callback.register('tr_core:inventory:isOpen', function()
+    return exports['qs-inventory']:inInventory() == true
+end)
+
+RegisterNetEvent('tr_core:inventory:close', function()
+    exports['qs-inventory']:closeInventory()
+end)
+
 -- The server has no street names, so it asks a client.
 TR.callback.register('tr_core:dispatch:street', function(coords)
     local street, crossing = GetStreetNameAtCoord(coords.x, coords.y, coords.z)

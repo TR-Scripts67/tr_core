@@ -21,9 +21,9 @@ tr_core picks these up automatically. Where a kind has several, the first one th
 | Kind | Supported | Needed |
 |---|---|---|
 | Framework | qbx_core, es_extended, qb-core | Yes |
-| Inventory | ox_inventory, qb-inventory | Yes |
+| Inventory | ox_inventory, qb-inventory, qs-inventory | Yes |
 | Target | ox_target, qb-target | No |
-| Vehicle keys | zyke_vehiclekeys, qbx_vehiclekeys, wasabi_carlock, MrNewbVehicleKeys, Renewed-Vehiclekeys, qb-vehiclekeys | No |
+| Vehicle keys | zyke_vehiclekeys, qbx_vehiclekeys, wasabi_carlock, MrNewbVehicleKeys, Renewed-Vehiclekeys, qs-vehiclekeys, qb-vehiclekeys | No |
 | Fuel | ox_fuel, lc_fuel, cdn-fuel, ps-fuel, LegacyFuel | No |
 | Police dispatch | tk_dispatch, cd_dispatch3d, rcore_dispatch, core_dispatch, qs-dispatch, cd_dispatch, ps-dispatch, origen_police, lb-tablet | No |
 | Job accounts | Renewed-Banking, qb-banking, esx_addonaccount | No |

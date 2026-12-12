@@ -10,7 +10,7 @@ local bridge = TR.bridge('inventory')
 ---@class TRUsedSlot
 ---@field slot integer
 ---@field count integer
----@field metadata table qb-inventory: info
+---@field metadata table qb-inventory and qs-inventory: info
 
 ---@class TRStash
 ---@field label string
@@ -179,7 +179,7 @@ end
 function inventory.watchUse(items, handler) bridge.watchUse(items, handler) end
 
 ---Sees each gun (and stun gun) with a serial number as it reaches a player: with ox_inventory when it is made for them (a
----shop, a script, an admin), with qb-inventory 2.1.0+ every time one is added, so the same serial can come again.
+---shop, a script, an admin), with qb-inventory 2.1.0+ and qs-inventory every time one is added, so the same serial can come again.
 ---@param handler fun(src: integer, item: string, serial: string, metadata: table)
 function inventory.watchWeapons(handler)
     -- The inventory calls in while it adds the item, where nothing may wait.
@@ -191,6 +191,7 @@ end
 ---Sees one of `items` moved by a player into another inventory: given, dropped, put in a stash or a car, taken from
 ---someone. `to` is the player's server id when `kind` is 'player', else that inventory's id ('stash', 'trunk',
 ---'glovebox', 'drop', ...). ox_inventory tells before the move and it can still fail: check it got there first.
+---Quasar's Advanced Inventory only tells when one reaches a player.
 ---@param items table<string, any> keyed by item name
 ---@param handler fun(item: string, metadata: table, kind: string, to: integer | string)
 function inventory.watchMoves(items, handler)
