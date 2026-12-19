@@ -108,6 +108,18 @@ function inventory.setMetadata(src, slot, metadata)
     return bridge.setMetadata(src, slot, metadata) == true
 end
 
+---@class TRCurrentWeapon
+---@field slot integer
+---@field name string
+---@field metadata table
+---@field serial? string
+
+---The gun the player has drawn. With qb-inventory, which doesn't keep track of it, the copy they last drew from their
+---inventory, or else the first one they carry of that kind.
+---@param src integer
+---@return TRCurrentWeapon?
+function inventory.getCurrentWeapon(src) return bridge.getCurrentWeapon(src) end
+
 ---@param name string
 ---@return TRItem?
 function inventory.getItem(name) return bridge.getItem(name) end

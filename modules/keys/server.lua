@@ -36,4 +36,18 @@ function keys.startEngine(src, vehicle)
     return true
 end
 
+---Locks or unlocks through the keys script, so its own lock state agrees. src is the player asking: zyke locks from
+---their game. Scripts with no way of their own (and qb-vehiclekeys, which does the same) get GTA's lock.
+---@param src integer
+---@param vehicle integer
+---@param locked boolean
+function keys.setLocked(src, vehicle, locked)
+    if not DoesEntityExist(vehicle) then return end
+    if bridge.setLocked then
+        bridge.setLocked(src, vehicle, keys.plate(vehicle), locked)
+    else
+        SetVehicleDoorsLocked(vehicle, locked and 2 or 1)
+    end
+end
+
 return keys

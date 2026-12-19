@@ -160,6 +160,11 @@ function bridge.removeMoney(src, account, amount, reason)
     return qbx:RemoveMoney(src, name, amount, reason) == true
 end
 
+function bridge.addOfflineMoney(identifier, account, amount)
+    local name = shared.account(accounts, account)
+    return name ~= nil and shared.addSavedMoney('players', 'money', 'citizenid', name, identifier, amount)
+end
+
 function bridge.getPlayers()
     local players = {}
 

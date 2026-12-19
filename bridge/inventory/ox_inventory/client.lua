@@ -28,6 +28,13 @@ function bridge.close()
     ox:closeInventory()
 end
 
+function bridge.equipWeapon(name)
+    local slot = ox:GetSlotIdWithItem(name)
+    if not slot then return false end
+    ox:useSlot(slot)
+    return true
+end
+
 ---ox_inventory's own flag: while it is set nothing opens and the hotbar uses nothing.
 function bridge.setBusy(busy)
     LocalPlayer.state:set('invBusy', busy, true)

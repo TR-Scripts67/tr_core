@@ -42,6 +42,21 @@ function bridge.close()
     inv:closeInventory()
 end
 
+local QUICK_SLOTS = 5
+
+-- It has no export for using an item, only the quick slots' own commands.
+function bridge.equipWeapon(name)
+    name = name:lower()
+    for _, item in pairs(inv:getUserInventory() or {}) do
+        local slot = math.tointeger(tonumber(item.slot))
+        if item.name == name and slot and slot <= QUICK_SLOTS then
+            ExecuteCommand('slot' .. slot)
+            return true
+        end
+    end
+    return false
+end
+
 function bridge.setBusy(busy)
     inv:setInventoryDisabled(busy)
 end

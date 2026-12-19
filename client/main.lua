@@ -23,6 +23,12 @@ RegisterNetEvent('tr_core:inventory:close', function()
     exports['qs-inventory']:closeInventory()
 end)
 
+-- zyke_vehiclekeys locks a car only from a player's own game (TR.keys.setLocked on the server asks here).
+RegisterNetEvent('tr_core:keys:setLocked', function(netId, locked)
+    if not NetworkDoesEntityExistWithNetworkId(netId) then return end
+    exports.zyke_vehiclekeys:SetLockState(NetworkGetEntityFromNetworkId(netId), locked)
+end)
+
 -- The server has no street names, so it asks a client.
 TR.callback.register('tr_core:dispatch:street', function(coords)
     local street, crossing = GetStreetNameAtCoord(coords.x, coords.y, coords.z)

@@ -71,6 +71,13 @@ function bridge.setMetadata(src, slot, metadata)
     return true
 end
 
+function bridge.getCurrentWeapon(src)
+    local weapon = inv:GetCurrentWeapon(src)
+    if not weapon or not weapon.name then return end
+    local info = type(weapon.info) == 'table' and weapon.info or {}
+    return { slot = weapon.slot, name = weapon.name, metadata = info, serial = type(info.serie) == 'string' and info.serie or nil }
+end
+
 bridge.registerStash, bridge.openStash = shared.stashes(function(src, inventoryId, stash)
     inv:RegisterStash(src, inventoryId, stash.slots, stash.weight, stash.label)
 end)

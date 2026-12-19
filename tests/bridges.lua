@@ -322,6 +322,19 @@ do
     check('qb setOfflineJob: offline, then saved', p.setOfflineJob('XYZ789', 'police', 1) and offline.job.grade.level == 1 and savedOffline == 1)
     check('qb setOfflineJob: no such character', not p.setOfflineJob('NOPE00', 'police', 1))
 
+    local wrote = {}
+    TR.db.update = function(query, params)
+        wrote[#wrote + 1] = { query, params }
+        return params[4] == 'XYZ789' and 1 or 0
+    end
+    local bank = data.money.bank
+    check('qb addOfflineMoney: someone online through AddMoney', p.addOfflineMoney('ABC123', 'bank', 25) and data.money.bank == bank + 25 and #wrote == 0)
+    check('qb addOfflineMoney: into the saved money, the rest kept', p.addOfflineMoney('XYZ789', 'bank', 250)
+        and wrote[1][1]:find('UPDATE players SET money = JSON_SET(money, ?', 1, true) and wrote[1][1]:find('WHERE citizenid = ?', 1, true)
+        and wrote[1][2][1] == '$.bank' and wrote[1][2][3] == 250)
+    check('qb addOfflineMoney: no such character', not p.addOfflineMoney('NOPE00', 'cash', 5) and wrote[2][2][1] == '$.cash')
+    check('qb addOfflineMoney: whole amounts over 0', not p.addOfflineMoney('XYZ789', 'bank', 0) and not p.addOfflineMoney('XYZ789', 'bank', 1.5) and #wrote == 2)
+
     local asked
     TR.db.query = function(query, params)
         asked = params[1]
@@ -508,6 +521,17 @@ do
     check('qbx setOfflineJob: by citizenid', p.setOfflineJob('OFF001', 'police', 0) and calls[2][2] == 'OFF001' and calls[2][3] == 'police')
     check('qbx setOfflineJob: no such grade', not p.setOfflineJob('OFF001', 'police', 1) and #calls == 2)
 
+    local wrote = {}
+    local update = TR.db.update
+    TR.db.update = function(query, params)
+        wrote[#wrote + 1] = { query, params }
+        return params[4] == 'OFF001' and 1 or 0
+    end
+    check('qbx addOfflineMoney: into the saved money', p.addOfflineMoney('OFF001', 'bank', 40) and wrote[1][1]:find('UPDATE players SET money', 1, true)
+        and wrote[1][2][1] == '$.bank' and wrote[1][2][3] == 40)
+    check('qbx addOfflineMoney: no such character', not p.addOfflineMoney('OFF002', 'bank', 40))
+    TR.db.update = update
+
     local staff = p.getEmployees('police')
     check('qbx getEmployees', #staff == 2 and staff[1].source == 1 and staff[1].grade == 2 and staff[1].onDuty == true
         and staff[2].name == 'Sam Lee' and staff[2].source == nil)
@@ -641,6 +665,21 @@ do
         and sql[1][2][1] == 'police' and sql[1][2][2] == 0 and sql[1][2][3] == 'char2:def')
     check('esx setOfflineJob: no such character', not p.setOfflineJob('char9:zzz', 'police', 0))
     check('esx setOfflineJob: no such grade, nothing written', not p.setOfflineJob('char2:def', 'police', 3) and #sql == 2)
+
+    local added, wrote = nil, {}
+    local update = TR.db.update
+    xPlayer.addAccountMoney = function(name, amount) added = { name, amount } end
+    TR.db.update = function(query, params)
+        wrote[#wrote + 1] = { query, params }
+        return params[4] == 'char2:def' and 1 or 0
+    end
+    check('esx addOfflineMoney: someone online through their account', p.addOfflineMoney('char1:abc', 'cash', 15) and added[1] == 'money' and added[2] == 15
+        and #wrote == 0)
+    check('esx addOfflineMoney: into the saved accounts, the others kept', p.addOfflineMoney('char2:def', 'bank', 300)
+        and wrote[1][1]:find('UPDATE users SET accounts = JSON_SET(accounts, ?, CAST(COALESCE(JSON_EXTRACT(accounts, ?), 0) AS SIGNED) + ?) WHERE identifier = ?', 1, true)
+        and wrote[1][2][1] == '$.bank' and wrote[1][2][2] == '$.bank' and wrote[1][2][3] == 300)
+    check('esx addOfflineMoney: no such character', not p.addOfflineMoney('char9:zzz', 'bank', 300))
+    xPlayer.addAccountMoney, TR.db.update = nil, update
 
     sql = {}
     check('esx removeJob offline: only while they still have the job', p.removeJob('char2:def', 'police')
@@ -792,6 +831,17 @@ do
     check('qbinv client setBusy: nothing, qb-inventory goes by ishandcuffed', LocalPlayer.state.invBusy == nil)
     check('qbinv client image: qb-inventory\'s images folder', TR.inventory.getImage('Water') == 'nui://qb-inventory/html/images/water_bottle.png'
         and not TR.inventory.getImage('weed') and TR.inventory.getImage('nothing') == nil)
+    local realSelected, realJoaat = GetSelectedPedWeapon, joaat
+    GetSelectedPedWeapon, joaat = function() return 0 end, function() return 1 end
+    data.items[9] = { name = 'weapon_tr_light', amount = 1, slot = 9, info = {} }
+    local sent = #T.serverEvents
+    check('qbinv client equipWeapon: used as qb-inventory\'s page uses it', TR.inventory.equipWeapon('WEAPON_TR_LIGHT')
+        and T.serverEvents[sent + 1].name == 'qb-inventory:server:useItem' and T.serverEvents[sent + 1].args[1].slot == 9)
+    data.items[9] = nil
+    local realWait = Wait
+    Wait = function(ms) T.timer = T.timer + ms end
+    check('qbinv client equipWeapon: none carried', not TR.inventory.equipWeapon('WEAPON_TR_LIGHT') and #T.serverEvents == sent + 1)
+    Wait, GetSelectedPedWeapon, joaat = realWait, realSelected, realJoaat
 
     p.bridge.registerEvents()
     TriggerEvent('QBCore:Client:OnPlayerLoaded')
@@ -970,6 +1020,87 @@ do
 
     T.boot('server', { es_extended = 'started', ox_inventory = 'started', ['qb-vehiclekeys'] = 'started' }, nil, { keys = 'wasabi_carlock' })
     check('keys set in config.lua', TR.system('keys') == 'wasabi_carlock')
+end
+
+do
+    local realLock, realNetId, realEntity, realExists = SetVehicleDoorsLocked, NetworkGetNetworkIdFromEntity, Entity,
+        NetworkDoesEntityExistWithNetworkId
+    local locked, calls, bag
+    SetVehicleDoorsLocked = function(vehicle, status) locked = { vehicle, status } end
+    NetworkGetNetworkIdFromEntity = function(vehicle) return vehicle - 1000 end
+    Entity = function(vehicle)
+        return { state = { set = function(_, key, value, replicated) bag = { vehicle, key, value, replicated } end } }
+    end
+    local function record(name) return function(_, ...) calls[#calls + 1] = { name, ... } end end
+    local function boot(resource, fns)
+        locked, calls, bag = nil, {}, nil
+        local started = { es_extended = 'started', ox_inventory = 'started', ['qb-vehiclekeys'] = 'stopped' }
+        if resource then
+            started[resource], T.exports[resource] = 'started', fns
+        end
+        T.boot('server', started)
+    end
+
+    boot()
+    TR.keys.setLocked(1, 5000, true)
+    check('keys none: locks with the game', locked[1] == 5000 and locked[2] == 2)
+    TR.keys.setLocked(1, 5000, false)
+    check('keys none: and unlocks', locked[2] == 1)
+    locked = nil
+    TR.keys.setLocked(1, 0, true)
+    check('keys lock: missing vehicle', locked == nil)
+
+    boot('qb-vehiclekeys', {})
+    TR.keys.setLocked(1, 5000, true)
+    check('qb_vehiclekeys locks with the game, as it does itself', locked[1] == 5000 and locked[2] == 2)
+    boot('wasabi_carlock', {})
+    TR.keys.setLocked(1, 5000, true)
+    check('wasabi_carlock has no lock for the server: the game', locked[1] == 5000 and locked[2] == 2)
+
+    for _, resource in ipairs({ 'qbx_vehiclekeys', 'qs-vehiclekeys' }) do
+        boot(resource, { SetLockState = record('SetLockState') })
+        TR.keys.setLocked(1, 5000, true)
+        TR.keys.setLocked(1, 5000, false)
+        check(resource .. ' locks through SetLockState', locked == nil and calls[1][2] == 5000 and calls[1][3] == 'lock'
+            and calls[2][2] == 5000 and calls[2][3] == 'unlock')
+    end
+
+    boot('MrNewbVehicleKeys', { SetVehicleLock = record('SetVehicleLock') })
+    TR.keys.setLocked(1, 5000, true)
+    check('mrnewb_vehiclekeys locks by net id', locked == nil and calls[1][2] == 4000 and calls[1][3] == 2)
+
+    boot('Renewed-Vehiclekeys', {})
+    TR.keys.setLocked(1, 5000, false)
+    check('renewed_vehiclekeys unlocks through its state bag', locked == nil and bag[1] == 5000 and bag[2] == 'vehicleLock'
+        and bag[3].lock == 1 and bag[3].sound == false and bag[4] == true)
+
+    boot('zyke_vehiclekeys', {})
+    TR.keys.setLocked(1, 5000, true)
+    local asked = T.clientEvents[1]
+    check("zyke_vehiclekeys: the asking player's game locks it", locked == nil and asked.name == 'tr_core:keys:setLocked'
+        and asked.target == 1 and asked.args[1] == 4000 and asked.args[2] == true)
+
+    calls = {}
+    T.exports.zyke_vehiclekeys = { SetLockState = record('SetLockState') }
+    T.boot('client', { es_extended = 'started', ox_inventory = 'started', ox_target = 'started', zyke_vehiclekeys = 'started' })
+    NetworkDoesEntityExistWithNetworkId = function(id) return id == 4000 end
+    TR.player = { bridge = { registerEvents = function() end } }
+    local realThread = CreateThread
+    CreateThread = function() end
+    load(LoadResourceFile('tr_core', 'client/main.lua'), '@main.lua')()
+    CreateThread = realThread
+    TriggerEvent('tr_core:keys:setLocked', 4000, true)
+    TriggerEvent('tr_core:keys:setLocked', 4000, false)
+    TriggerEvent('tr_core:keys:setLocked', 4001, true)
+    check('zyke_vehiclekeys: and that game asks zyke, for a car it has', #calls == 2 and calls[1][1] == 'SetLockState'
+        and calls[1][2] == 5000 and calls[1][3] == true and calls[2][3] == false)
+
+    for _, resource in ipairs({ 'qb-vehiclekeys', 'wasabi_carlock', 'qbx_vehiclekeys', 'qs-vehiclekeys', 'MrNewbVehicleKeys',
+        'Renewed-Vehiclekeys', 'zyke_vehiclekeys' }) do
+        T.exports[resource] = nil
+    end
+    SetVehicleDoorsLocked, NetworkGetNetworkIdFromEntity, Entity, NetworkDoesEntityExistWithNetworkId = realLock, realNetId,
+        realEntity, realExists
 end
 
 do
@@ -1171,6 +1302,22 @@ do
     check('none: no source, no street', asked == nil and payload.title == 'Suspicious activity' and payload.message == '')
     check('dispatch needs coords and a title', not pcall(TR.dispatch.alert, { title = 'x' }) and not pcall(TR.dispatch.alert, { coords = vector3(0, 0, 0) }))
 
+    local policeAlert
+    T.exports.tr_policejob = { alert = function(_, data) policeAlert = data end }
+    boot({ tr_policejob = 'started', ['ps-dispatch'] = 'started' })
+    check('tr_policejob: any other dispatch script wins', TR.system('dispatch') == 'ps_dispatch')
+    boot({ tr_policejob = 'started' })
+    check('tr_policejob: used when there is no other', TR.system('dispatch') == 'tr_policejob')
+    TR.dispatch.alert(alert({ street = 'Alta St', priority = 'high', blip = { radius = 80 }, vehicle = { plate = 'AB12' }, weapon = 'Pistol' }))
+    check('tr_policejob: the whole alert goes on the call', policeAlert.title == 'Suspicious activity' and policeAlert.street == 'Alta St' and policeAlert.priority == 'high'
+        and policeAlert.radius == 80 and policeAlert.vehicle.plate == 'AB12' and policeAlert.weapon == 'Pistol' and policeAlert.jobs[1] == 'police')
+    T.clientEvents, policeAlert = {}, nil
+    boot({ tr_policejob = 'stopped' })
+    TR.dispatch.alert(alert({ street = 'Alta St' }))
+    check('tr_policejob: stopped, officers still hear of it', policeAlert == nil and #T.clientEvents == 1 and T.clientEvents[1].name == 'tr_core:dispatch')
+    T.exports.tr_policejob = nil
+    T.clientEvents = {}
+
     local metadata = GetResourceMetadata
     local psVersion = '2.2.2'
     GetResourceMetadata = function(resource, key)
@@ -1270,6 +1417,16 @@ do
     check('dispatch: installed but not started yet', TR.system('dispatch') == 'ps_dispatch')
     boot({ ['lb-tablet'] = 'started', origen_police = 'started', ['ps-dispatch'] = 'started' })
     check('dispatch: dispatch script over an MDT', TR.system('dispatch') == 'ps_dispatch')
+    T.provided = { ['lb-tablet'] = true }
+    boot({ ['lb-tablet'] = 'started', tr_policejob = 'started' })
+    check('dispatch: lb-tablet only provided by a phone does not count', TR.system('dispatch') == 'tr_policejob')
+    boot({ ['lb-tablet'] = 'started' })
+    check('dispatch: nor without anything else', TR.system('dispatch') == 'none')
+    boot({ ['lb-tablet'] = 'started' }, { dispatch = 'lb_tablet' })
+    check('dispatch: set in config.lua it is used', TR.system('dispatch') == 'lb_tablet')
+    T.provided = {}
+    boot({ ['lb-tablet'] = 'started', tr_policejob = 'started' })
+    check('dispatch: the real lb-tablet counts', TR.system('dispatch') == 'lb_tablet')
     boot({ ['ps-dispatch'] = 'started' }, { dispatch = 'none' })
     check('dispatch set in config.lua', TR.system('dispatch') == 'none')
 end
@@ -1687,6 +1844,23 @@ do
     TR.inventory.setBusy(false)
     check('ox client setBusy: its own invBusy', busy == true and LocalPlayer.state.invBusy == false)
     LocalPlayer.state.set, LocalPlayer.state.invBusy = nil, nil
+
+    local slots, used, selected = { WEAPON_TR_LIGHT = 4 }, {}, 0
+    T.exports.ox_inventory.GetSlotIdWithItem = function(_, name) return slots[name] end
+    T.exports.ox_inventory.useSlot = function(_, slot) used[#used + 1] = slot end
+    local realSelected, realJoaat = GetSelectedPedWeapon, joaat
+    GetSelectedPedWeapon = function() return selected end
+    joaat = function(name) return name == 'WEAPON_TR_LIGHT' and 4000000000 or 1 end
+    check('ox client equipWeapon: its slot used', TR.inventory.equipWeapon('WEAPON_TR_LIGHT') and used[1] == 4 and #used == 1)
+    selected = 4000000000 - 0x100000000
+    check('ox client equipWeapon: drawn already, not used again (that would put it away)', TR.inventory.equipWeapon('WEAPON_TR_LIGHT') and #used == 1)
+    selected = 0
+    local realWait = Wait
+    Wait = function(ms) T.timer = T.timer + ms end
+    local from = T.timer
+    check('ox client equipWeapon: none carried after the wait', not TR.inventory.equipWeapon('WEAPON_SMG', 1000) and #used == 1
+        and T.timer - from > 1000)
+    Wait, GetSelectedPedWeapon, joaat = realWait, realSelected, realJoaat
 end
 
 do
@@ -1864,6 +2038,50 @@ do
 end
 
 do
+    local drawn = { slot = 3, name = 'WEAPON_PISTOL', metadata = { serial = 'ABC123', ammo = 7 } }
+    T.exports.ox_inventory = { GetCurrentWeapon = function(_, src) return src == 1 and drawn or nil end }
+    T.boot('server', { es_extended = 'started', ox_inventory = 'started' })
+    local weapon = TR.inventory.getCurrentWeapon(1)
+    check('ox getCurrentWeapon: the slot, the name, the serial', weapon.slot == 3 and weapon.name == 'WEAPON_PISTOL' and weapon.serial == 'ABC123' and weapon.metadata.ammo == 7)
+    check('ox getCurrentWeapon: nothing drawn', TR.inventory.getCurrentWeapon(2) == nil)
+    drawn = { slot = 4, name = 'WEAPON_PISTOL' }
+    weapon = TR.inventory.getCurrentWeapon(1)
+    check('ox getCurrentWeapon: no serial, no metadata', weapon.serial == nil and next(weapon.metadata) == nil)
+end
+
+do
+    local CARBINE, UNSIGNED = -2084633992, 2210333304
+    local selected, items = CARBINE, {
+        [2] = { slot = 2, name = 'weapon_carbinerifle', info = { serie = 'FIRST' } },
+        [5] = { slot = 5, name = 'weapon_carbinerifle', info = { serie = 'SECOND' } },
+        [7] = { slot = 7, name = 'water', info = {} },
+    }
+    local realJoaat, realSelected = joaat, GetSelectedPedWeapon
+    joaat = function(name) return name == 'weapon_carbinerifle' and UNSIGNED or 1 end
+    GetSelectedPedWeapon = function() return selected end
+    T.exports['qb-inventory'] = {}
+    T.exports['qb-core'] = { GetCoreObject = function()
+        return { Shared = { Items = {} }, Functions = { GetPlayer = function() return { PlayerData = { items = items } } end } }
+    end }
+    T.boot('server', { ['qb-core'] = 'started', ['qb-inventory'] = 'started' })
+
+    check('qb getCurrentWeapon: told nothing, the first of that kind', TR.inventory.getCurrentWeapon(2).slot == 2)
+    T.fromClient(2, 'qb-inventory:server:useItem', { slot = 5 })
+    local weapon = TR.inventory.getCurrentWeapon(2)
+    check('qb getCurrentWeapon: the copy they drew', weapon.slot == 5 and weapon.serial == 'SECOND' and weapon.name == 'weapon_carbinerifle')
+    T.fromClient(2, 'qb-inventory:server:useItem', { slot = 7 })
+    check('qb getCurrentWeapon: last used something else', TR.inventory.getCurrentWeapon(2).slot == 2)
+    T.fromClient(2, 'qb-inventory:server:useItem', 'nonsense')
+    check('qb getCurrentWeapon: a bad payload', TR.inventory.getCurrentWeapon(2).slot == 2)
+    items[2].info = ''
+    weapon = TR.inventory.getCurrentWeapon(2)
+    check('qb getCurrentWeapon: info that is no table', weapon.serial == nil and next(weapon.metadata) == nil)
+    selected = -1569615261
+    check('qb getCurrentWeapon: nothing drawn', TR.inventory.getCurrentWeapon(2) == nil)
+    joaat, GetSelectedPedWeapon = realJoaat, realSelected
+end
+
+do
     local player = { source = 1, getIdentifier = function() return 'char1:abc' end, getJob = function() return { name = 'police', grade = 1 } end }
     local usable = {}
     T.exports.es_extended = { getSharedObject = function() return {
@@ -1878,7 +2096,7 @@ do
         [5] = { name = 'weed', amount = 4, slot = 5, info = { quality = 90 } },
         [6] = { name = 'weed', amount = 1, slot = 6, info = { quality = 10 } },
     }
-    local full, refuse, refuseSlot, listed, stash, opened = false, false, nil, 0, nil, nil
+    local full, refuse, refuseSlot, listed, stash, drawn, opened = false, false, nil, 0, nil, nil, nil
     local hooks, unhooked = {}, nil
     T.exports['qs-inventory'] = {
         GetItemList = function()
@@ -1916,6 +2134,7 @@ do
             return true
         end,
         SetItemMetadata = function(_, _, slot, info) slots[slot].info = info end,
+        GetCurrentWeapon = function() return drawn end,
         RegisterStash = function(_, ...) stash = { ... } end,
         registerHook = function(_, name, fn) hooks[name] = fn end,
         unregisterHook = function(_, name) unhooked = name end,
@@ -1963,6 +2182,12 @@ do
     inv.setMetadata(1, 5, { quality = 20 })
     check('qsinv setMetadata: the caller\'s own condition', slots[5].info.quality == 20 and slots[5].info.owner == nil)
     check('qsinv setMetadata empty slot', not inv.setMetadata(1, 30, {}))
+
+    check('qsinv getCurrentWeapon: none', inv.getCurrentWeapon(1) == nil)
+    drawn = {}
+    check('qsinv getCurrentWeapon: an empty table', inv.getCurrentWeapon(1) == nil)
+    drawn = { name = 'weapon_pistol', slot = 3, info = { serie = 'ABC' } }
+    check('qsinv getCurrentWeapon', inv.getCurrentWeapon(1).serial == 'ABC' and inv.getCurrentWeapon(1).slot == 3)
 
     inv.registerStash('locker', { label = 'Locker', slots = 20, weight = 50000, owner = true, groups = { police = 1 } })
     inv.openStash(1, 'locker')
@@ -2115,6 +2340,17 @@ do
     check('qsinv client setBusy off', disabled == false)
     inv.close()
     check('qsinv client close', closed)
+
+    local realSelected, realJoaat, realCommand, realWait = GetSelectedPedWeapon, joaat, ExecuteCommand, Wait
+    local ran
+    GetSelectedPedWeapon, joaat = function() return 0 end, function() return 1 end
+    ExecuteCommand = function(command) ran = command end
+    Wait = function(ms) T.timer = T.timer + ms end
+    slots[8] = { name = 'weapon_tr_light', amount = 1, slot = 8, info = {} }
+    check('qsinv client equipWeapon: not in a quick slot', not inv.equipWeapon('WEAPON_TR_LIGHT') and ran == nil)
+    slots[3] = { name = 'weapon_tr_light', amount = 1, slot = 3, info = {} }
+    check('qsinv client equipWeapon: its quick slot', inv.equipWeapon('WEAPON_TR_LIGHT') and ran == 'slot3')
+    GetSelectedPedWeapon, joaat, ExecuteCommand, Wait = realSelected, realJoaat, realCommand, realWait
 end
 
 do

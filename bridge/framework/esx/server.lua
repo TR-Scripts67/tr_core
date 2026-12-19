@@ -256,6 +256,11 @@ function bridge.removeMoney(src, account, amount, reason)
     return true
 end
 
+function bridge.addOfflineMoney(identifier, account, amount)
+    local name = shared.account(accounts, account)
+    return name ~= nil and shared.addSavedMoney('users', 'accounts', 'identifier', name, identifier, amount)
+end
+
 function bridge.getPlayers()
     local players = {}
 

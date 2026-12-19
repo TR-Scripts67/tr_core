@@ -354,6 +354,25 @@ function player.removeMoney(src, account, amount, reason)
     return bridge.removeMoney(src, account, amount, reason or TR.resource)
 end
 
+---Adds to a character's money whether they are online or not (a transfer to someone who is away).
+---@param identifier string
+---@param account 'cash' | 'bank'
+---@param amount integer positive integer
+---@param reason? string shown in framework logs when they are online
+---@return boolean success false when there is no such character
+function player.addOfflineMoney(identifier, account, amount, reason)
+    assert(account == 'cash' or account == 'bank', ('invalid account "%s"'):format(account))
+
+    local src = bridge.getSource(identifier)
+    if src then return player.addMoney(src, account, amount, reason) end
+
+    if not isValidAmount(amount) then
+        TR.log.error('addOfflineMoney: invalid amount %s for %s', amount, identifier)
+        return false
+    end
+    return bridge.addOfflineMoney(identifier, account, amount)
+end
+
 ---@return integer[] sources of all loaded players
 function player.getPlayers() return bridge.getPlayers() end
 

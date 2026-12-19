@@ -32,6 +32,18 @@ function bridge.close()
     TriggerServerEvent(('%s:tr_closeInventory'):format(TR.resource))
 end
 
+-- As qb-inventory's own page uses an item: its server hands a weapon to qb-weapons, which draws it.
+function bridge.equipWeapon(name)
+    local data = QBCore.Functions.GetPlayerData()
+    for _, item in pairs(data and data.items or {}) do
+        if item.name == name:lower() then
+            TriggerServerEvent('qb-inventory:server:useItem', item)
+            return true
+        end
+    end
+    return false
+end
+
 function bridge.setBusy() end
 
 return bridge

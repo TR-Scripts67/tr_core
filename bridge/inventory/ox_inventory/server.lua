@@ -48,6 +48,13 @@ function bridge.setMetadata(src, slot, metadata)
     return true
 end
 
+function bridge.getCurrentWeapon(src)
+    local weapon = ox:GetCurrentWeapon(src)
+    if not weapon then return end
+    local metadata = weapon.metadata or {}
+    return { slot = weapon.slot, name = weapon.name, metadata = metadata, serial = type(metadata.serial) == 'string' and metadata.serial or nil }
+end
+
 function bridge.registerStash(id, data)
     ox:RegisterStash(id, data.label, data.slots, data.weight, data.owner, data.groups, data.coords)
 end

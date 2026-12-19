@@ -80,6 +80,18 @@ function __serverConfig() return T.serverConfig end
 function GetCurrentResourceName() return T.resource end
 function IsDuplicityVersion() return T.context == 'server' end
 function GetResourceState(name) return T.resources[name] or 'missing' end
+-- Names another resource provides: they have a state but are not resources of their own.
+T.provided = {}
+local function listed()
+    local names = {}
+    for name in pairs(T.resources) do
+        if not T.provided[name] then names[#names + 1] = name end
+    end
+    table.sort(names)
+    return names
+end
+function GetNumResources() return #listed() end
+function GetResourceByFindIndex(i) return listed()[i + 1] end
 function GetConvar(key, default) return T.convars[key] or default end
 function GetResourceMetadata() return '0.1.0' end
 function GetGameTimer() return T.timer end

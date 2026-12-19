@@ -385,14 +385,24 @@ end
 ---@return boolean
 function ui.textui.isShown(id) return backend():isTextUIShown(id) end
 
----As a short label ('G', 'E'); keys without one (mouse buttons, some special keys) give `fallback`.
+-- The game names letter keys ('t_E') but draws the rest as icons: these codes, matched against the controls' default
+-- keys (docs.fivem.net/docs/game-references/controls).
+local ICON_KEYS = {
+    b_100 = 'LMB', b_101 = 'RMB', b_194 = '↑', b_195 = '↓', b_196 = '←', b_197 = '→', b_198 = 'Delete', b_199 = 'Esc',
+    b_200 = 'Insert', b_1000 = 'Shift', b_1002 = 'Tab', b_1003 = 'Enter', b_1004 = 'Backspace', b_1008 = 'Home',
+    b_1009 = 'Page Up', b_1010 = 'Page Down', b_1012 = 'Caps Lock', b_1013 = 'Ctrl', b_1015 = 'Alt', b_2000 = 'Space',
+}
+for i = 1, 12 do ICON_KEYS['b_' .. 169 + i] = 'F' .. i end
+
+---As a short label ('G', 'F10', 'Shift'); keys without one (side mouse buttons, the numpad) give `fallback`.
 ---@param command string
 ---@param fallback? string
 ---@return string?
 function ui.keyOf(command, fallback)
     local button = GetControlInstructionalButton(0, (joaat(command) | 0x80000000) & 0xFFFFFFFF, true)
-    if type(button) == 'string' and button:find('^t_.') then return button:sub(3) end
-    return fallback
+    if type(button) ~= 'string' then return fallback end
+    if button:find('^t_.') then return button:sub(3) end
+    return ICON_KEYS[button] or fallback
 end
 
 ---tr_ui's own (names in tr_ui/client/sound.lua) and the ones a resource ships (register).

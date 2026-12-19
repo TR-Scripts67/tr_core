@@ -91,6 +91,33 @@ function bridge.setMetadata(src, slot, metadata)
     return true
 end
 
+local drawnSlots = {} ---@type table<integer, integer> the slot each player last used an item from
+
+RegisterNetEvent('qb-inventory:server:useItem', function(item)
+    drawnSlots[source] = type(item) == 'table' and math.tointeger(tonumber(item.slot)) or nil
+end)
+
+AddEventHandler('playerDropped', function() drawnSlots[source] = nil end)
+
+-- Natives give a hash signed and joaat unsigned.
+local function isWeapon(data, hash)
+    return data ~= nil and joaat(data.name) & 0xFFFFFFFF == hash & 0xFFFFFFFF
+end
+
+function bridge.getCurrentWeapon(src)
+    local hash, items = GetSelectedPedWeapon(GetPlayerPed(src)), playerItems(src)
+    local found = items[drawnSlots[src]]
+    if not isWeapon(found, hash) then
+        found = nil
+        for _, data in pairs(items) do
+            if isWeapon(data, hash) and (not found or data.slot < found.slot) then found = data end
+        end
+    end
+    if not found then return end
+    local info = type(found.info) == 'table' and found.info or {}
+    return { slot = found.slot, name = found.name, metadata = info, serial = type(info.serie) == 'string' and info.serie or nil }
+end
+
 bridge.registerStash, bridge.openStash = shared.stashes(function(src, inventoryId, stash)
     inv:OpenInventory(src, inventoryId, { label = stash.label, maxweight = stash.weight, slots = stash.slots })
 end)

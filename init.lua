@@ -92,7 +92,9 @@ local providers = {
         { resource = 'LegacyFuel', name = 'legacyfuel' },
     },
     -- tk_dispatch provides ps-dispatch, qs-dispatch and cd_dispatch, so it's first. cd_dispatch3d takes
-    -- cd_dispatch's alerts. MDTs are last: a server that also runs a dispatch script wants the alerts there.
+    -- cd_dispatch's alerts. MDTs are next: a server that also runs a dispatch script wants the alerts there.
+    -- tr_policejob is last: its own dispatch only runs on a server without any other. Phones provide lb-tablet for its
+    -- apps (sd-phone, which drops the alerts while its MDT is off), so only lb-tablet itself counts.
     dispatch = {
         { resource = 'tk_dispatch', name = 'tk_dispatch' },
         { resource = 'cd_dispatch3d', name = 'cd_dispatch3d' },
@@ -102,7 +104,8 @@ local providers = {
         { resource = 'cd_dispatch', name = 'cd_dispatch' },
         { resource = 'ps-dispatch', name = 'ps_dispatch' },
         { resource = 'origen_police', name = 'origen_police' },
-        { resource = 'lb-tablet', name = 'lb_tablet' },
+        { resource = 'lb-tablet', name = 'lb_tablet', real = true },
+        { resource = 'tr_policejob', name = 'tr_policejob' },
     },
     -- Renewed-Banking runs on every framework, so a server that has it keeps its job accounts there.
     society = {
@@ -136,6 +139,21 @@ local detected = {}
 
 local running = { started = true, starting = true }
 
+---Whether a resource of this name is installed, not only a name another one provides.
+local function installed(name)
+    for i = 0, GetNumResources() - 1 do
+        if GetResourceByFindIndex(i) == name then return true end
+    end
+    return false
+end
+
+---@return string? state nil when it isn't there, or `real` and only provided
+local function stateOf(provider)
+    local state = GetResourceState(provider.resource)
+    if state == 'missing' or provider.real and not installed(provider.resource) then return nil end
+    return state
+end
+
 ---A running provider wins over one that's only installed, which is still used as it may start after us.
 ---@param kind string
 ---@return string
@@ -157,14 +175,14 @@ local function system(kind)
     end
 
     for i = 1, #list do
-        if running[GetResourceState(list[i].resource)] then
+        if running[stateOf(list[i])] then
             detected[kind] = list[i].name
             return list[i].name
         end
     end
 
     for i = 1, #list do
-        if GetResourceState(list[i].resource) ~= 'missing' then
+        if stateOf(list[i]) then
             detected[kind] = list[i].name
             return list[i].name
         end

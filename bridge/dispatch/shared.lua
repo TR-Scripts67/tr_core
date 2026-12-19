@@ -25,6 +25,20 @@ function shared.players(jobs, requireDuty)
     return found
 end
 
+---A notification and a blip for the on-duty players with the alert's jobs.
+function shared.notify(alert)
+    local payload = {
+        coords = alert.coords,
+        title = shared.heading(alert),
+        message = shared.details(alert),
+        time = alert.time,
+        blip = alert.blip,
+    }
+    for _, src in ipairs(shared.players(alert.jobs, true)) do
+        TriggerClientEvent('tr_core:dispatch', src, payload)
+    end
+end
+
 ---cd_dispatch's notification (cd_dispatch3d takes it too).
 function shared.codesign(alert)
     local heading = shared.heading(alert)

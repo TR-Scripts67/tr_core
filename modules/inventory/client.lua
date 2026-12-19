@@ -32,6 +32,17 @@ function inventory.openStash(id) return bridge.openStash(id) end
 
 function inventory.close() bridge.close() end
 
+---Draws the weapon item `name` the way using it in the inventory does (its own checks and draw clip), so the inventory
+---knows it is out: ox_inventory takes away any weapon it did not hand out. Waits up to `timeout` ms for the item to
+---arrive, e.g. one the server has just given.
+---@param name string
+---@param timeout? integer default 0
+---@return boolean drawn false when they carry none, or with qs-inventory not in quick slots 1 to 5
+function inventory.equipWeapon(name, timeout)
+    if GetSelectedPedWeapon(PlayerPedId()) & 0xFFFFFFFF == joaat(name) & 0xFFFFFFFF then return true end
+    return TR.utils.waitFor(function() return bridge.equipWeapon(name) end, timeout or 0, 100) == true
+end
+
 ---Keeps the inventory shut and its items from being used, e.g. while cuffed. qb-inventory goes by the framework's
 ---cuffed flag instead (TR.player.setCuffed), so there it does nothing.
 ---@param busy boolean

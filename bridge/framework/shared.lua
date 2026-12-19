@@ -197,6 +197,20 @@ function shared.qbSaved(player, identifier, column)
     return TR.utils.decode(TR.db.scalar(('SELECT %s FROM players WHERE citizenid = ?'):format(column), { identifier }))
 end
 
+---Adds to one account in a JSON column of saved accounts (ESX users.accounts, QBCore and Qbox players.money), leaving the rest.
+---@param saved string the table
+---@param column string
+---@param key string the identifier's column
+---@param name string the framework's account name
+---@param identifier string
+---@param amount integer
+---@return boolean success false when there is no such character
+function shared.addSavedMoney(saved, column, key, name, identifier, amount)
+    local path = '$.' .. name
+    return TR.db.update(('UPDATE %s SET %s = JSON_SET(%s, ?, CAST(COALESCE(JSON_EXTRACT(%s, ?), 0) AS SIGNED) + ?) WHERE %s = ?')
+        :format(saved, column, column, column, key), { path, path, amount, identifier }) > 0
+end
+
 ---@param metadata table? QBCore's and Qbox's player metadata
 ---@return table<string, boolean>
 function shared.qbLicences(metadata)

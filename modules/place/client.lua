@@ -143,8 +143,17 @@ local function remove(parts)
     end
 end
 
+local function originAt(spot, offset)
+    if not offset then return spot.coords end
+    local a = math.rad(spot.heading)
+    local c, s = math.cos(a), math.sin(a)
+    return spot.coords + vector3(offset.x * c - offset.y * s, offset.x * s + offset.y * c, offset.z)
+end
+
 ---Lets the player place a see-through copy of a prop (its first model, the rest fixed to it); waits until they put it
 ---down or give up.
+---The first model's `offset` is from the spot to its origin, for a model whose origin is not at its base (the spot
+---returned is still the one on the surface).
 ---`low`: m below their feet it may go (default 0.45). `cars`: it may go on a car others see too; the spot then has
 ---`vehicle` and `ground` (the z it falls to if the car drives off). `check(spot)`: the script's own rules, after these;
 ---a reason it gives is shown as ghost.why.<reason>. `owner`: the resource the models come from, if not this one:
@@ -188,7 +197,8 @@ function place.prop(opts)
 
         local spot, why = find(ped, turn, opts)
         if spot then
-            SetEntityCoordsNoOffset(parts[1], spot.coords.x, spot.coords.y, spot.coords.z, false, false, false)
+            local at = originAt(spot, opts.models[1].offset)
+            SetEntityCoordsNoOffset(parts[1], at.x, at.y, at.z, false, false, false)
             SetEntityHeading(parts[1], spot.heading)
         end
         local want = spot and (why and ALPHA_NO or ALPHA_OK)

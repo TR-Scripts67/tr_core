@@ -197,6 +197,16 @@ check('the models\' own resource stopping: the copy goes at once', ents[crate].d
 finish()
 check('and placing ends', result == nil)
 
+aim = { at = vector3(0.5, 0.0, 0.0) }
+start({ models = { { name = 'jammer', offset = vector3(0.02, 0.0, 0.056) } }, size = vector3(0.08, 0.04, 0.11), label = 'Jammer', turn = 90.0 })
+local jammer = newest(1)
+step()
+local origin = ents[jammer].coords
+check('the first model\'s offset: its origin that far from the spot, turned with it', math.abs(origin.x - 0.5) < 1e-6
+    and math.abs(origin.y - 0.02) < 1e-6 and math.abs(origin.z - 0.056) < 1e-6)
+finish({ 38 })
+check('the spot it gives is still the one on the surface', result and result.coords == vector3(0.5, 0.0, 0.0))
+
 missing[joaat('lid')] = true
 local before = made
 start(box)

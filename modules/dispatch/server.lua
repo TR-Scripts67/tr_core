@@ -17,6 +17,9 @@
 ---@field street? string where, in words; asked from `source`'s game when left out
 ---@field source? integer the player it is about
 ---@field blip? TRDispatchBlip
+---@field vehicle? { plate?: string, model?: string, colour?: string } for dispatch scripts that show it
+---@field person? { identifier?: string, description?: string }
+---@field weapon? string
 
 ---@class TRDispatch
 local dispatch = {}
@@ -53,6 +56,9 @@ local function normalize(alert)
         time = tonumber(alert.time) or 5,
         street = alert.street,
         source = alert.source,
+        vehicle = alert.vehicle,
+        person = alert.person,
+        weapon = alert.weapon,
         blip = {
             sprite = blip.sprite or 161,
             color = blip.color or 1,
