@@ -1825,6 +1825,27 @@ do
     s = esx(modern, { police = { name = 'police', account = 'lspd_funds' } })
     check('esx: the account esx_society names', s.getMoney('police') == 2000 and s.removeMoney('police', 500)
         and modern.lspd_funds.money == 1500 and modern.society_police.money == 1)
+
+    T.exports.tr_banking = {
+        getJobMoney = function(_, job) return accounts[job] end,
+        removeJobMoney = function(_, job, amount, reason)
+            accounts[job] = accounts[job] - amount
+            calls[#calls + 1] = { 'remove', job, amount, reason }
+            return true
+        end,
+        addJobMoney = function(_, job, amount)
+            accounts[job] = accounts[job] + amount
+            return true
+        end,
+    }
+    boot({ tr_banking = 'started', esx_addonaccount = 'started' })
+    check('tr_banking: not while another one runs', TR.system('society') == 'esx_addonaccount')
+    boot({ tr_banking = 'started', ['qb-banking'] = 'stopped' })
+    check('tr_banking: over a stopped qb-banking', TR.system('society') == 'tr_banking')
+    s = TR.society
+    check('tr_banking: money', s.getMoney('police') == 5000 and s.getMoney('ambulance') == nil and not s.addMoney('ambulance', 5))
+    check('tr_banking: remove', s.removeMoney('police', 300, 'Armoury') and accounts.police == 4700 and calls[1][4] == 'Armoury')
+    check('tr_banking: short, add', not s.removeMoney('police', 4701) and s.addMoney('police', 300) and accounts.police == 5000)
 end
 
 do

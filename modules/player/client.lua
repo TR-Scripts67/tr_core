@@ -80,6 +80,38 @@ function player.onJobUpdated(cb)
     AddEventHandler('tr:jobUpdated', cb)
 end
 
+local ARRIVE_MS <const> = 8000
+
+---Fades out, moves the player on foot, and fades in once the place has loaded (after 8 s at most). Call it from a thread.
+---@param to vector4 z: a standing player's own, a metre over the floor
+---@param indoors? boolean also wait for the interior there, which the game has none of until its map is in
+function player.teleport(to, indoors)
+    local ped = PlayerPedId()
+    DoScreenFadeOut(400)
+    while not IsScreenFadedOut() do Wait(0) end
+
+    FreezeEntityPosition(ped, true)
+    SetEntityCoordsNoOffset(ped, to.x, to.y, to.z, false, false, false)
+    SetEntityHeading(ped, to.w)
+    SetGameplayCamRelativeHeading(0.0)
+
+    local giveUp = GetGameTimer() + ARRIVE_MS
+    local interior = 0
+    repeat
+        RequestCollisionAtCoord(to.x, to.y, to.z)
+        Wait(0)
+        if indoors and interior == 0 then
+            interior = GetInteriorAtCoords(to.x, to.y, to.z)
+            if interior ~= 0 then PinInteriorInMemory(interior) end
+        end
+        local ready = not indoors or interior ~= 0 and IsInteriorReady(interior)
+    until ready and HasCollisionLoadedAroundEntity(ped) or GetGameTimer() > giveUp
+
+    FreezeEntityPosition(ped, false)
+    if interior ~= 0 then UnpinInterior(interior) end
+    DoScreenFadeIn(500)
+end
+
 ---Keeps track of the players whose state bag `key` is set, so a thread can sleep while nobody has it: the returned
 ---function says whether anyone does, and `onSet(serverId, value)` runs each time a player sets it.
 ---@param key string

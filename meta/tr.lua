@@ -34,6 +34,7 @@
 ---@field math TRMath shared: rotation maths (Mat, Vec)
 ---@field scene TRScene client only: 3D props on an entity, camera, picking
 ---@field place TRPlace client only: a prop put down where the player aims (a see-through copy until they do)
+---@field camera TRCamera client only: a camera a script flies while the player stands still
 ---@field rope TRRope shared: simulated rope / hose
 ---@field mirror TRMirror client + server: players nearby see a scene
 TR = {}

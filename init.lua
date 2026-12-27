@@ -108,10 +108,12 @@ local providers = {
         { resource = 'tr_policejob', name = 'tr_policejob' },
     },
     -- Renewed-Banking runs on every framework, so a server that has it keeps its job accounts there.
+    -- tr_banking is last: it only keeps them itself on a server without any other.
     society = {
         { resource = 'Renewed-Banking', name = 'renewed_banking' },
         { resource = 'qb-banking', name = 'qb_banking' },
         { resource = 'esx_addonaccount', name = 'esx_addonaccount' },
+        { resource = 'tr_banking', name = 'tr_banking' },
     },
     -- sd-phone is first in case it provides lb-phone for lb's apps.
     phone = {
